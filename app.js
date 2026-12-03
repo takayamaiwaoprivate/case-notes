@@ -1157,6 +1157,7 @@
   }
   function renderReview(keepPage) {
     if (!keepPage) rvShown = RV_PAGE;
+    { const t = store.get("lastSync", null); if (!$("rvRefresh").disabled) $("rvState").textContent = t ? "最終更新 " + new Date(t).toLocaleString("ja-JP") : "まだ更新していません"; }
     const all = reviewEntries();
     const withHidden = $("rvHidden").checked;
     const visible = all.filter((e) => withHidden || !isHidden(e.caseId));
@@ -1274,6 +1275,14 @@
     $("rvCase").addEventListener("change", () => { store.set("rvCase", $("rvCase").value); renderReview(); });
     $("rvPeriod").addEventListener("change", () => { store.set("rvPeriod", $("rvPeriod").value); renderReview(); });
     $("rvHidden").addEventListener("change", () => renderReview());
+    // 振り返りタブの「最新に更新」: 上の「同期」と同じく、Dropboxから最新のメモ・案件カードを読み直す（先生の希望、2026-12-03）
+    $("rvRefresh").addEventListener("click", async () => {
+      if (!navigator.onLine) { $("rvState").textContent = "オフラインのため更新できません。保存済みの内容を表示しています。"; return; }
+      if (!store.get("auth", null)) { $("rvState").textContent = "設定からDropboxに接続してください。"; return; }
+      if ($("sync").disabled) return;
+      $("rvRefresh").disabled = true; $("rvState").textContent = "Dropboxから読み込み中…";
+      try { await sync(); } finally { $("rvRefresh").disabled = false; renderReview(true); }
+    });
     $("sentThisCase").addEventListener("change", renderSent);
     $("loadSent").addEventListener("click", loadRemoteSent);
     $("showHidden").addEventListener("change", renderCases);
