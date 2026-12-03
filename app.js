@@ -725,6 +725,7 @@
       showSyncState(problems);
       if (problems.size) alertBox("同期できなかったものがあります。画面上の赤い字をご覧ください。");
       renderCases(); renderDashboard(); renderCaseCard(); renderTasks(); setNet();
+      if (!$("view-review").hidden) renderReview(true);
     }
   }
 
@@ -1099,6 +1100,138 @@
     requestAnimationFrame(() => target.scrollIntoView({ behavior: "smooth", block: "center" }));
   }
 
+  // ---------- 振り返り: 全案件の整理済みメモ（種類別ノート）を、新しい順に1列で見る ----------
+  // 定時整理が書く ノート_<種類>.md の「## 2026-11-24（火）11:20 接見」の見出しごとに1件とする。
+  // 端末に保存済みのノートを読むので、オフラインでも見られる（先生の希望、2026-12-03）
+  const RV_PAGE = 60;
+  let rvKinds = store.get("rvKinds", []);   // 選んだ種類（空ならすべて）
+  let rvShown = RV_PAGE;
+  function reviewEntries() {
+    const idx = store.get("noteIndex", {});
+    const byFolder = new Map(cases.map((c) => [c.folder || c.id, c]));
+    const out = [];
+    for (const folder of Object.keys(idx)) {
+      const c = byFolder.get(folder) || cases.find((x) => x.id === folder.split("_")[0]);
+      for (const kind of idx[folder]) {
+        const text = (store.get(`md:note:${folder}:${kind}`, "") || "").replace(/\r/g, "");
+        let e = null;
+        for (const l of text.split("\n")) {
+          const h = l.match(/^##\s+(.*)/);
+          if (h) {
+            if (e) out.push(e);
+            const head = h[1].trim();
+            const d = head.match(/(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})/);
+            const t = head.match(/(\d{1,2}):(\d{2})/);
+            const date = d ? `${d[1]}-${pad(+d[2])}-${pad(+d[3])}` : "";
+            e = { folder, kind, c, caseId: c ? c.id : folder, head, date, time: t ? `${pad(+t[1])}:${t[2]}` : "", lines: [] };
+            continue;
+          }
+          if (e) e.lines.push(l);
+        }
+        if (e) out.push(e);
+      }
+    }
+    for (const e of out) {
+      e.auto = e.lines.some((l) => /^（Claude判定）\s*$/.test(l.trim())) || /（Claude判定）/.test(e.head);
+      e.src = (e.lines.find((l) => /^出典[:：]/.test(l.trim())) || "").trim().replace(/^出典[:：]\s*/, "");
+      e.body = e.lines.filter((l) => !/^（Claude判定）\s*$/.test(l.trim()) && !/^出典[:：]/.test(l.trim()) && !/^---+\s*$/.test(l.trim())).join("\n").trim();
+      // 見出しの残り（日時と種類以外）。例「11:20 接見（大阪拘置所）」の「（大阪拘置所）」
+      e.extra = e.head.replace(/\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?/, "").replace(/[（(][月火水木金土日][）)]/, "").replace(/\d{1,2}:\d{2}/, "")
+        .replace(/（Claude判定）/, "").replace(e.kind, "").replace(/^[\s　・〜~-]+|[\s　]+$/g, "");
+      e.key = (e.date || "0000-00-00") + " " + (e.time || "99:99");
+    }
+    return out.sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : a.caseId < b.caseId ? -1 : 1));
+  }
+  const kindLabel = (k) => k + (k.endsWith("メモ") ? "" : "メモ");
+  const WD = "日月火水木金土";
+  const fmtDay = (iso) => { if (!iso) return "日付なし"; const d = new Date(iso + "T00:00"); return isNaN(d) ? iso : `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`; };
+  function highlightIn(root, terms) {
+    if (!terms.length) return;
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = []; while (walk.nextNode()) nodes.push(walk.currentNode);
+    for (const n of nodes) {
+      const span = document.createElement("span");
+      span.innerHTML = markTerms(n.nodeValue, terms);
+      if (span.querySelector("mark")) n.replaceWith(...span.childNodes);
+    }
+  }
+  function renderReview(keepPage) {
+    if (!keepPage) rvShown = RV_PAGE;
+    const all = reviewEntries();
+    const withHidden = $("rvHidden").checked;
+    const visible = all.filter((e) => withHidden || !isHidden(e.caseId));
+    // 種類のボタン（ノートのある種類だけ）
+    const kinds = [...new Set(visible.map((e) => e.kind))].sort((a, b) => NOTE_ORDER.indexOf(a) - NOTE_ORDER.indexOf(b));
+    rvKinds = rvKinds.filter((k) => kinds.includes(k));
+    const kb = $("rvKinds"); kb.innerHTML = "";
+    for (const k of [""].concat(kinds)) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = k ? kindLabel(k) : "すべての種類";
+      b.setAttribute("aria-pressed", String(k ? rvKinds.includes(k) : !rvKinds.length));
+      b.addEventListener("click", () => {
+        rvKinds = !k ? [] : rvKinds.includes(k) ? rvKinds.filter((x) => x !== k) : rvKinds.concat(k);
+        store.set("rvKinds", rvKinds); renderReview();
+      });
+      kb.append(b);
+    }
+    // 案件の選択肢（ノートのある案件だけ）
+    const sel = $("rvCase"), was = sel.value || store.get("rvCase", "");
+    const ids = [...new Set(visible.map((e) => e.caseId))].sort();
+    sel.innerHTML = "";
+    sel.add(new Option("案件: すべて", ""));
+    for (const id of ids) { const c = findCase(id); sel.add(new Option(c ? caseLabel(c) : id, id)); }
+    sel.value = ids.includes(was) ? was : "";
+    $("rvPeriod").value = String(store.get("rvPeriod", "0"));
+    const days = +$("rvPeriod").value;
+    const since = days ? (() => { const d = new Date(); d.setDate(d.getDate() - days); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; })() : "";
+    const terms = norm($("rvSearch").value).split(/\s+/).filter(Boolean);
+    const list = visible.filter((e) => (!rvKinds.length || rvKinds.includes(e.kind)) && (!sel.value || e.caseId === sel.value)
+      && (!since || (e.date && e.date >= since))
+      && (!terms.length || (() => { const t = norm([e.caseId, e.c ? caseLabel(e.c) : "", e.kind, e.head, e.body].join("\n")); return terms.every((x) => t.includes(x)); })()));
+
+    const box = $("rvList"); box.innerHTML = "";
+    if (!all.length) {
+      $("rvCount").textContent = "";
+      box.innerHTML = '<p class="muted">まだ整理済みのメモがありません。同期すると、Claudeが整理した接見・打合せ・期日メモなどがここに新しい順に並びます。</p>';
+      return;
+    }
+    $("rvCount").textContent = `${list.length}件${list.length > rvShown ? `（新しい${rvShown}件を表示）` : ""}。押すと全文を開きます。`;
+    let day = null;
+    for (const e of list.slice(0, rvShown)) {
+      if (e.date !== day) { day = e.date; const h = document.createElement("h3"); h.className = "rv-day"; h.textContent = fmtDay(day); box.append(h); }
+      const d = document.createElement("details"); d.className = "sent rv-item";
+      const lead = e.body.replace(/^\s*[-*]\s+/gm, "").replace(/[#*|]/g, "").replace(/\s+/g, " ").trim();
+      d.innerHTML = `<summary><span class="rv-time">${esc(e.time || "")}</span> <span class="st rv-kind">${esc(kindLabel(e.kind))}</span> <strong>${esc(e.c ? caseLabel(e.c) : e.caseId)}</strong>${e.extra ? ` <span class="muted">${esc(e.extra)}</span>` : ""}<span class="sent-lead">${esc(lead.length > 60 ? lead.slice(0, 60) + "…" : lead)}</span></summary>`;
+      const body = document.createElement("div"); body.className = "rv-body";
+      body.innerHTML = md(e.body || "（本文なし）")
+        + `<p class="muted small">${e.auto ? "種類はClaudeが判定　" : ""}${e.src ? "出典: " + esc(e.src) : ""}</p>`;
+      const open = document.createElement("button");
+      open.type = "button"; open.className = "ghost small";
+      open.textContent = `この案件の${kindLabel(e.kind)}で前後を見る`;
+      open.addEventListener("click", () => {
+        if (current !== e.caseId) selectCase(e.caseId);
+        caseSub = e.kind; store.set("caseSub", caseSub);
+        const first = e.body.split("\n").map(plain).find((l) => l) || "";
+        pendingHit = { head: plain("## " + e.head), line: first.slice(0, 60), terms };
+        showView("case");
+      });
+      body.append(open);
+      highlightIn(body, terms);
+      highlightIn(d.querySelector("summary"), terms);
+      d.append(body);
+      // 言葉で探しているときは、当たった本文がすぐ見えるよう最初の数件を開いておく
+      if (terms.length && list.indexOf(e) < 3) d.open = true;
+      box.append(d);
+    }
+    if (list.length > rvShown) {
+      const more = document.createElement("button");
+      more.type = "button"; more.className = "ghost"; more.textContent = `もっと見る（あと${list.length - rvShown}件）`;
+      more.addEventListener("click", () => { rvShown += RV_PAGE; renderReview(true); });
+      box.append(more);
+    }
+    if (!list.length) box.innerHTML = '<p class="muted">条件に合うメモはありません。種類・案件・期間を広げるか、言葉を短くしてください。</p>';
+  }
+
   // ---------- その他の画面要素 ----------
   function setNet() {
     const on = navigator.onLine;
@@ -1118,6 +1251,7 @@
     for (const s of document.querySelectorAll(".view")) s.hidden = s.id !== "view-" + v;
     store.set("view", v);
     if (v === "case") renderCaseCard();
+    if (v === "review") renderReview();
     if (v === "sent") { renderSent(); if (navigator.onLine && store.get("auth", null)) loadRemoteSent(); }
   }
 
@@ -1135,6 +1269,11 @@
     $("caseSearch").addEventListener("input", renderCaseSearch);
     $("caseSearch").addEventListener("focus", () => { if ($("caseSearch").value.trim()) renderCaseSearch(); });
     $("caseSearch").addEventListener("keydown", (e) => { if (e.key === "Escape") { $("caseSearch").value = ""; renderCaseSearch(); } });
+    $("rvSearch").addEventListener("input", () => renderReview());
+    $("rvSearch").addEventListener("keydown", (e) => { if (e.key === "Escape") { $("rvSearch").value = ""; renderReview(); } });
+    $("rvCase").addEventListener("change", () => { store.set("rvCase", $("rvCase").value); renderReview(); });
+    $("rvPeriod").addEventListener("change", () => { store.set("rvPeriod", $("rvPeriod").value); renderReview(); });
+    $("rvHidden").addEventListener("change", () => renderReview());
     $("sentThisCase").addEventListener("change", renderSent);
     $("loadSent").addEventListener("click", loadRemoteSent);
     $("showHidden").addEventListener("change", renderCases);

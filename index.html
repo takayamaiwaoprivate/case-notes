@@ -25,6 +25,7 @@
   <button role="tab" data-view="input" aria-selected="true">入力</button>
   <button role="tab" data-view="home">ホーム</button>
   <button role="tab" data-view="case">案件</button>
+  <button role="tab" data-view="review">振り返り</button>
   <button role="tab" data-view="sent">送信済み</button>
 </nav>
 
@@ -88,6 +89,27 @@
       <div id="caseSearchOut" class="search-out" hidden></div>
     </div>
     <article id="caseCard" class="md"><p class="muted">上の欄に案件番号か名前を入れて、案件を選んでください。</p></article>
+  </section>
+  <section id="view-review" class="view" hidden>
+    <article class="md">
+      <div class="rv-controls">
+        <input id="rvSearch" type="search" placeholder="言葉で探す（例: 保釈、示談 金額）" aria-label="メモの中を言葉で探す" autocomplete="off">
+        <div class="rv-row">
+          <select id="rvCase" aria-label="案件で絞り込む"></select>
+          <select id="rvPeriod" aria-label="期間で絞り込む">
+            <option value="0">期間: すべて</option>
+            <option value="7">この1週間</option>
+            <option value="31">この1か月</option>
+            <option value="92">この3か月</option>
+            <option value="365">この1年</option>
+          </select>
+          <label class="small"><input type="checkbox" id="rvHidden"> 終了案件も含める</label>
+        </div>
+        <div id="rvKinds" class="subtabs" role="group" aria-label="種類で絞り込む"></div>
+      </div>
+      <p id="rvCount" class="muted small"></p>
+      <div id="rvList"></div>
+    </article>
   </section>
   <section id="view-sent" class="view" hidden>
     <article class="md">
