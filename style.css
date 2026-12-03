@@ -114,3 +114,18 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; ma
 mark { background: #ffe58a; color: #1d1d1d; border-radius: 2px; padding: 0 1px; }
 .md .hit-target { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 .sent-lead { display: block; margin: 2px 0 0 4px; color: var(--ink); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 振り返り（全案件の整理済みメモを新しい順に） */
+.rv-controls { display: grid; gap: 8px; margin-bottom: 8px; }
+.rv-controls input[type="search"] { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); box-sizing: border-box; }
+.rv-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.rv-row select { max-width: 100%; color: var(--ink); }
+#rvCase { flex: 1 1 200px; min-width: 0; }
+.md h3.rv-day { margin: 18px 0 2px; font-size: 14px; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+.rv-item summary { line-height: 1.6; }
+.rv-time { font-variant-numeric: tabular-nums; color: var(--muted); }
+.rv-kind { color: var(--accent); border-color: var(--accent); }
+.rv-item .sent-lead { display: block; color: var(--muted); font-size: 13px; }
+.rv-body { background: var(--bg); padding: 4px 12px 10px; border-radius: 6px; margin-top: 6px; }
+.rv-body p, .rv-body li { font-size: 14px; }
+@media (max-width: 480px) { .tabs { overflow-x: auto; padding: 8px 8px 0; } .tabs button { padding: 8px 10px; white-space: nowrap; } }
+.rv-item[open] > summary .sent-lead { display: none; }
