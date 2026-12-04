@@ -17,7 +17,7 @@
   const WD = ["日", "月", "火", "水", "木", "金", "土"];
 
   // 端数処理の標準（案件ごとに変えられる）
-  const DEFAULTS = { on: false, title: "", rate: 0, unit: 6, rounding: "up", tax: true, updated: 0 };
+  const DEFAULTS = { on: false, title: "", rate: 0, travelRate: 0, unit: 6, rounding: "up", tax: true, updated: 0 };
   const ROUNDING = { up: "切上げ", round: "四捨五入", down: "切捨て" };
 
   // ---------- データ ----------
@@ -112,11 +112,23 @@
   const hm = (min) => `${Math.floor(min / 60)}:${pad(min % 60)}`;
   const hmLong = (min) => (min >= 60 ? `${Math.floor(min / 60)}時間` : "") + (min % 60 || min < 60 ? `${min % 60}分` : "");
   const yen = (n) => "¥" + Math.round(n).toLocaleString("ja-JP");
-  const amountOf = (bmin, s) => Math.round((bmin * (+s.rate || 0)) / 60);
+  // 移動時間は割安の単価にすることがある（先生の希望、2026-12-04）。移動の単価が空欄なら通常の単価
+  const rateOf = (e, s) => (e && e.travel && +s.travelRate ? +s.travelRate : +s.rate || 0);
+  const amountOf = (bmin, s, e) => Math.round((bmin * rateOf(e, s)) / 60);
+  const hasRate = (s) => !!(+s.rate || +s.travelRate);
+  const workText = (e) => (e.travel ? "【移動】" + (e.work || "") : e.work || "");
   const dayStr = (t) => { const d = new Date(t); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})`; };
   const clock = (t) => { const d = new Date(t); return `${d.getHours()}:${pad(d.getMinutes())}`; };
   const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parseYmd = (s, end) => { if (!s) return null; const [y, m, d] = s.split("-").map(Number); return end ? new Date(y, m - 1, d + 1).getTime() - 1 : new Date(y, m - 1, d).getTime(); };
+  const rateText = (s, short) => {
+    const yen0 = (n) => (short ? "¥" + Number(n).toLocaleString("ja-JP") : Number(n).toLocaleString("ja-JP") + "円");
+    const parts = [];
+    if (+s.rate) parts.push(`${short ? "単価" : "単価：1時間あたり"} ${yen0(s.rate)}${short ? "／時間" : ""}`);
+    if (+s.travelRate) parts.push(`${short ? "移動時間" : "移動時間：1時間あたり"} ${yen0(s.travelRate)}${short ? "／時間" : ""}`);
+    else if (+s.rate) parts.push(short ? "移動も同じ単価" : "");
+    return parts.filter(Boolean).join(short ? "、" : "　") + "（税抜）";
+  };
   const unitText = (s) => (+s.unit > 1 ? `${s.unit}分単位で${ROUNDING[s.rounding] || "切上げ"}（1件ごと）` : "1分単位");
 
   // ---------- 入力タブ: スタート／ストップ ----------
@@ -139,11 +151,11 @@
     const todayMin = today.reduce((a, e) => a + minutesOf(e), 0);
     $("tcPanel").innerHTML =
       `<div class="tc-row"><strong class="tc-title">⏱ タイムチャージ</strong>`
-      + (r ? `<span class="tc-run" id="tcElapsed"></span>` : `<span class="muted small">${todayMin ? "今日の記録 " + hmLong(todayMin) : "今日の記録はまだありません"}</span>`)
+      + (r ? `<span class="tc-run" id="tcElapsed"></span>${r.travel ? '<span class="tc-badge">移動</span>' : ""}` : `<span class="muted small">${todayMin ? "今日の記録 " + hmLong(todayMin) : "今日の記録はまだありません"}</span>`)
       + `<button type="button" class="link-btn small" id="tcOpenList">記録を見る・Excelに出力</button></div>`
-      + `<div class="tc-row"><input id="tcWork" type="text" placeholder="作業内容（例: 相手方準備書面の検討、依頼者と電話）" value="${esc(r ? r.work : CN().store.get("tcDraft:" + d.id, ""))}" aria-label="作業内容">`
-      + (r ? `<button type="button" class="tc-stop" id="tcStop">■ ストップ</button>` : `<button type="button" class="tc-start" id="tcStart">▶ スタート</button>`) + `</div>`
-      + (r ? `<div class="muted small">${clock(r.start)} から記録中です。アプリを閉じても記録は続きます。作業内容はあとから直せます。</div>` : "");
+      + `<div class="tc-row"><input id="tcWork" type="text" placeholder="作業内容・移動先（例: 準備書面の検討／大阪→東京）" value="${esc(r ? r.work : CN().store.get("tcDraft:" + d.id, ""))}" aria-label="作業内容">`
+      + (r ? `<button type="button" class="tc-stop" id="tcStop">■ ストップ</button>` : `<button type="button" class="tc-start" id="tcStart">▶ スタート</button><button type="button" class="tc-start tc-travel" id="tcTravel">🚃 移動スタート</button>`) + `</div>`
+      + (r ? `<div class="muted small">${r.travel ? "<strong>移動時間</strong>として" : ""}${clock(r.start)} から記録中です。アプリを閉じても記録は続きます。作業内容はあとから直せます。</div>` : "");
     $("tcWork").addEventListener("input", (ev) => {
       const v = ev.target.value;
       const dd = load(d.id), rr = running(dd);
@@ -151,7 +163,7 @@
     });
     $("tcOpenList").addEventListener("click", () => { CN().store.set("tcCase", d.id); CN().showView("tc"); });
     if (r) $("tcStop").addEventListener("click", () => stop(d.id));
-    else $("tcStart").addEventListener("click", () => start(d.id));
+    else { $("tcStart").addEventListener("click", () => start(d.id)); $("tcTravel").addEventListener("click", () => start(d.id, true)); }
     updateElapsed();
   }
   // 他の案件で記録中のものがあれば、入力欄の上に知らせる（止め忘れ防止）
@@ -182,7 +194,7 @@
   }
   function msg(t) { const el = $("draftState"); if (el) el.textContent = t; }
 
-  function start(id) {
+  function start(id, travel) {
     // 別の案件で記録中なら、そちらを止めてから始める（同時に2件は数えない）
     const stopped = [];
     for (const { d, r } of allRunning()) {
@@ -192,11 +204,11 @@
     }
     const d = load(id);
     const work = ($("tcWork") && $("tcWork").value.trim()) || "";
-    d.entries.push({ id: uid(), start: Date.now(), end: null, work, updated: Date.now() });
+    d.entries.push(Object.assign({ id: uid(), start: Date.now(), end: null, work, updated: Date.now() }, travel ? { travel: true } : {}));
     save(d);
     CN().store.del("tcDraft:" + id);
     onCase(id);
-    msg(stopped.length ? `${stopped.join("、")} の記録を止めて、こちらの記録を始めました。` : "タイムチャージの記録を始めました。");
+    msg((stopped.length ? `${stopped.join("、")} の記録を止めて、こちらの` : "タイムチャージの") + (travel ? "移動時間の記録を始めました。" : "記録を始めました。"));
   }
   function stop(id) {
     const d = load(id), r = running(d);
@@ -238,9 +250,10 @@
     root.innerHTML =
       `<div class="rv-row"><select id="tcCaseSel" aria-label="案件を選ぶ">${list.map((x) => `<option value="${esc(x.id)}"${x.id === sel ? " selected" : ""}>${esc(x.c ? CN().caseLabel(x.c) : x.id)}${x.off ? "（タイムチャージ未使用）" : ""}${running(load(x.id)) ? " ⏱記録中" : ""}</option>`).join("")}</select></div>`
       + (s.on ? "" : `<p><button type="button" class="primary" id="tcOn">この案件でタイムチャージを使う</button></p>`)
-      + `<details class="tc-set"${s.rate ? "" : " open"}><summary>この案件の設定（単価・端数処理・件名）</summary>
+      + `<details class="tc-set"${hasRate(s) ? "" : " open"}><summary>この案件の設定（単価・端数処理・件名）</summary>
           <label>件名（明細の上に出ます）<input id="tcTitle" value="${esc(s.title)}" placeholder="${esc(defaultTitle(sel))}"></label>
           <label>単価（1時間あたり・税抜、円）<input id="tcRate" type="number" inputmode="numeric" min="0" step="1000" value="${s.rate || ""}" placeholder="例: 30000（空欄なら金額を出しません）"></label>
+          <label>移動時間の単価（1時間あたり・税抜、円）<input id="tcTravelRate" type="number" inputmode="numeric" min="0" step="1000" value="${s.travelRate || ""}" placeholder="例: 15000（空欄なら上の単価と同じ）"></label>
           <div class="rv-row"><label>端数の単位<select id="tcUnit">${[1, 5, 6, 10, 15, 30].map((u) => `<option value="${u}"${+s.unit === u ? " selected" : ""}>${u === 1 ? "1分（端数処理なし）" : u + "分"}</option>`).join("")}</select></label>
             <label>端数の扱い<select id="tcRounding">${Object.entries(ROUNDING).map(([k, v]) => `<option value="${k}"${s.rounding === k ? " selected" : ""}>${v}</option>`).join("")}</select></label></div>
           <label class="tc-check"><input type="checkbox" id="tcTax"${s.tax ? " checked" : ""}> 消費税（10%）を加えた合計も出す</label>
@@ -258,6 +271,7 @@
     const setS = (k, v) => { const dd = load(sel); dd.settings[k] = v; dd.settings.updated = Date.now(); save(dd); renderList(); };
     $("tcTitle").addEventListener("change", (e) => setS("title", e.target.value.trim()));
     $("tcRate").addEventListener("change", (e) => setS("rate", Math.max(0, Math.round(+e.target.value || 0))));
+    $("tcTravelRate").addEventListener("change", (e) => setS("travelRate", Math.max(0, Math.round(+e.target.value || 0))));
     $("tcUnit").addEventListener("change", (e) => setS("unit", +e.target.value));
     $("tcRounding").addEventListener("change", (e) => setS("rounding", e.target.value));
     $("tcTax").addEventListener("change", (e) => setS("tax", e.target.checked));
@@ -292,16 +306,16 @@
     if (!rows.length) { box.innerHTML = `<p class="muted">この期間の記録はありません。</p>`; return; }
     let tReal = 0, tBill = 0, tAmt = 0;
     const body = rows.map((e) => {
-      const m = minutesOf(e), b = e.end ? billed(m, s) : 0, a = amountOf(b, s);
+      const m = minutesOf(e), b = e.end ? billed(m, s) : 0, a = amountOf(b, s, e);
       if (e.end) { tReal += m; tBill += b; tAmt += a; }
       return `<tr><td><div class="tc-when">${dayStr(e.start).replace(/^\d+\//, "")}　${clock(e.start)}〜${e.end ? clock(e.end) : "<span class=\"tc-run\">記録中</span>"}</div>`
-        + `<div>${esc(e.work) || '<span class="muted">（作業内容なし）</span>'}</div></td><td class="num">${e.end ? hm(b) : ""}${e.end && b !== m ? `<span class="muted small">実${hm(m)}</span>` : ""}</td>`
-        + (s.rate ? `<td class="num">${e.end ? yen(a) : ""}</td>` : "")
+        + `<div>${e.travel ? '<span class="tc-badge">移動</span>' : ""}${esc(e.work) || '<span class="muted">（' + (e.travel ? "行き先なし" : "作業内容なし") + '）</span>'}</div></td><td class="num">${e.end ? hm(b) : ""}${e.end && b !== m ? `<span class="muted small">実${hm(m)}</span>` : ""}</td>`
+        + (hasRate(s) ? `<td class="num">${e.end ? yen(a) : ""}</td>` : "")
         + `<td class="nw"><button type="button" class="ghost small" data-edit="${esc(e.id)}">直す</button></td></tr>`;
     }).join("");
-    box.innerHTML = `<div class="tc-table"><table><thead><tr><th>日時・作業内容</th><th>時間</th>${s.rate ? "<th>金額</th>" : ""}<th></th></tr></thead><tbody>${body}</tbody>`
-      + `<tfoot><tr><th>合計（${rows.filter((e) => e.end).length}件）</th><th class="num">${hm(tBill)}</th>${s.rate ? `<th class="num">${yen(tAmt)}</th>` : ""}<th></th></tr></tfoot></table></div>`
-      + `<p class="muted small">時間は ${unitText(s)}。実際の合計は ${hmLong(tReal)}。${s.rate ? `単価 ${yen(s.rate)}／時間（税抜）${s.tax ? `、消費税込み ${yen(tAmt + Math.floor(tAmt * 0.1))}` : ""}。` : "単価を入れると金額も出ます。"}</p>`;
+    box.innerHTML = `<div class="tc-table"><table><thead><tr><th>日時・作業内容</th><th>時間</th>${hasRate(s) ? "<th>金額</th>" : ""}<th></th></tr></thead><tbody>${body}</tbody>`
+      + `<tfoot><tr><th>合計（${rows.filter((e) => e.end).length}件）</th><th class="num">${hm(tBill)}</th>${hasRate(s) ? `<th class="num">${yen(tAmt)}</th>` : ""}<th></th></tr></tfoot></table></div>`
+      + `<p class="muted small">時間は ${unitText(s)}。実際の合計は ${hmLong(tReal)}。${hasRate(s) ? `${rateText(s, true)}${s.tax ? `、消費税込み ${yen(tAmt + Math.floor(tAmt * 0.1))}` : ""}。` : "単価を入れると金額も出ます。"}</p>`;
     for (const b of box.querySelectorAll("[data-edit]")) b.addEventListener("click", () => openEdit(sel, b.dataset.edit));
   }
 
@@ -316,6 +330,7 @@
     f.start.value = `${pad(st.getHours())}:${pad(st.getMinutes())}`;
     f.end.value = en ? `${pad(en.getHours())}:${pad(en.getMinutes())}` : "";
     f.work.value = e ? e.work || "" : "";
+    f.travel.checked = !!(e && e.travel);
     $("tcDlgTitle").textContent = e ? "記録を直す" : "記録を手で追加";
     $("tcDelete").hidden = !e;
     $("tcDlgNote").textContent = e && !e.end ? "記録中です。終了を空のままにすると記録を続けます。" : "";
@@ -334,6 +349,7 @@
     let e = dlg.dataset.entry ? d.entries.find((x) => x.id === dlg.dataset.entry) : null;
     if (!e) { if (end == null) return false; e = { id: uid() }; d.entries.push(e); }
     Object.assign(e, { start, end, work: f.work.value.trim(), updated: Date.now() });
+    if (f.travel.checked) e.travel = true; else delete e.travel;
     save(d);
     return true;
   }
@@ -347,7 +363,7 @@
   const col = (i) => String.fromCharCode(65 + i);
 
   function buildSheet(d, rows, opts) {
-    const s = d.settings, hasAmt = !!s.rate;
+    const s = d.settings, hasAmt = hasRate(s);
     const cols = hasAmt ? 7 : 6; // No 日付 開始 終了 作業内容 時間 (金額)
     const last = col(cols - 1);
     const out = []; const merges = [];
@@ -361,7 +377,7 @@
     row(r, [str(`A${r}`, opts.client ? `${opts.client}　様` : "", 13), str(`${last}${r}`, `作成日　${opts.today}`, 12)]); merges.push(`A${r}:D${r}`); r++;
     row(r, [str(`A${r}`, `件名：${opts.title}`, 0)]); merges.push(`A${r}:${col(cols - 2)}${r}`); r++;
     row(r, [str(`A${r}`, `期間：${opts.period}`, 0)]); merges.push(`A${r}:${col(cols - 2)}${r}`); r++;
-    row(r, [str(`A${r}`, `時間の計算：${unitText(s)}${hasAmt ? `　単価：1時間あたり ${Number(s.rate).toLocaleString("ja-JP")}円（税抜）` : ""}`, 0)]); merges.push(`A${r}:${last}${r}`); r++;
+    row(r, [str(`A${r}`, `時間の計算：${unitText(s)}${hasAmt ? "　" + rateText(s) : ""}`, 0)]); merges.push(`A${r}:${last}${r}`); r++;
     if (opts.sender) { row(r, [str(`${last}${r}`, opts.sender, 12)]); r++; }
     r++;
     const head = ["No.", "日付", "開始", "終了", "作業内容", "時間"].concat(hasAmt ? ["金額（税抜）"] : []);
@@ -370,12 +386,12 @@
     let tB = 0, tA = 0;
     rows.forEach((e, i) => {
       r++;
-      const b = billed(minutesOf(e), s), a = amountOf(b, s);
+      const b = billed(minutesOf(e), s), a = amountOf(b, s, e);
       tB += b; tA += a;
-      const lines = Math.max(1, Math.ceil(String(e.work || "").length / 28));
+      const lines = Math.max(1, Math.ceil(workText(e).length / 28));
       const cells = [num(`A${r}`, i + 1, 11), num(`B${r}`, dayNo(e.start), 4), num(`C${r}`, timeOf(e.start), 5), num(`D${r}`, timeOf(e.end), 5),
-        str(`E${r}`, e.work || "", 3), num(`F${r}`, b / 1440, 6)];
-      if (hasAmt) cells.push(fml(`G${r}`, `ROUND(F${r}*24*${+s.rate},0)`, a, 7));
+        str(`E${r}`, workText(e), 3), num(`F${r}`, b / 1440, 6)];
+      if (hasAmt) cells.push(fml(`G${r}`, `ROUND(F${r}*24*${rateOf(e, s)},0)`, a, 7));
       row(r, cells, lines > 1 ? Math.min(409, 18 * lines) : 0);
     });
     if (!rows.length) { r++; row(r, [str(`A${r}`, "（この期間の記録はありません）", 3)].concat([1, 2, 3, 4, 5].concat(hasAmt ? [6] : []).map((i) => blank(`${col(i)}${r}`, 3)))); merges.push(`A${r}:${last}${r}`); }
