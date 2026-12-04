@@ -160,3 +160,6 @@ mark { background: #ffe58a; color: #1d1d1d; border-radius: 2px; padding: 0 1px; 
 .md .tc-table .tc-when { font-size: 13px; color: var(--muted); white-space: nowrap; }
 @media (max-width: 480px) { .md .tc-table th, .md .tc-table td { padding: 6px 5px; } .md .tc-table .ghost.small { padding: 4px 8px; } }
 @media (max-width: 480px) { #tcView { padding: 12px 10px; } }
+.tc-travel { background: var(--accent); color: var(--accent-ink); }
+.tc-badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 0 6px; margin-right: 4px; border-radius: 99px; border: 1px solid var(--accent); color: var(--accent); }
+dialog label.tc-check { display: flex; gap: 6px; align-items: center; } dialog label.tc-check input { width: auto; display: inline; margin: 0; }
