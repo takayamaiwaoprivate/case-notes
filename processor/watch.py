@@ -78,6 +78,10 @@ def fire(text):
 
 
 def main():
+    # 鍵がまだ設定されていないあいだは、何もせず静かに終わる（失敗の通知を出さないため）
+    if not all(os.environ.get(k) for k in ("DROPBOX_APP_KEY", "DROPBOX_REFRESH_TOKEN", "ROUTINE_TOKEN")):
+        print("鍵が未設定のため何もしません")
+        return
     tok = dbx.token()
     req = read_json(tok, REQ)
     if req is None:
