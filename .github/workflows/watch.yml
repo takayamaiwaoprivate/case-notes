@@ -1,0 +1,27 @@
+# アプリの「今すぐ整理」の見張り役。数分おきに Dropbox の /臨時整理/依頼.json を確かめる。
+# 公開リポジトリなので、ログには依頼の有無だけを出す（案件の中身は扱わない）。
+name: 今すぐ整理の見張り
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: watch
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: processor
+      - name: 依頼を確かめる
+        env:
+          DROPBOX_APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+          DROPBOX_REFRESH_TOKEN: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+          ROUTINE_ID: trig_01Lj8mXe88DhXHKRhh4QCaGM
+          ROUTINE_TOKEN: ${{ secrets.ROUTINE_TOKEN }}
+        run: python3 processor/watch.py

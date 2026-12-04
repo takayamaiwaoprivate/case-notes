@@ -129,3 +129,9 @@ mark { background: #ffe58a; color: #1d1d1d; border-radius: 2px; padding: 0 1px; 
 .rv-body p, .rv-body li { font-size: 14px; }
 @media (max-width: 480px) { .tabs { overflow-x: auto; padding: 8px 8px 0; } .tabs button { padding: 8px 10px; white-space: nowrap; } }
 .rv-item[open] > summary .sent-lead { display: none; }
+
+/* 今すぐ整理 */
+.runbox { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.runbox .small { flex: 1 1 220px; }
+.runbox .warn { color: var(--warn); }

@@ -131,6 +131,72 @@
     });
   }
 
+  // ---------- 今すぐ整理（先生の希望、2026-12-04） ----------
+  // ボタンを押すと Dropbox に /臨時整理/依頼.json を置く。GitHub の見張り役（processor/watch.py）が数分おきに拾い、
+  // 定時整理と同じ整理を1回動かす。進み具合は /臨時整理/状況.json（見張り役と整理が書く）で表示する。
+  const RUN_REQ = "/臨時整理/依頼.json", RUN_STATE = "/臨時整理/状況.json";
+  const hm = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
+  let runTimer = null;
+  function runPending() {
+    const mine = store.get("runReq", null), st = store.get("runState", null) || {};
+    if (!mine) return false;
+    if (Date.now() - new Date(mine).getTime() > 3 * 3600e3) return false; // 古い依頼は忘れる
+    if (st.done_at && new Date(st.done_at) > new Date(mine)) return false; // 頼んだあとに整理が終わった
+    if (st.requested_at !== mine) return true; // まだ受け付けられていない
+    return st.state === "整理中" || st.state === "待ち" || st.state === "定時に任せる"
+      ? !(st.done_at && new Date(st.done_at) > new Date(st.accepted_at || mine)) : false;
+  }
+  function renderRun() {
+    const el = $("runState"); if (!el) return;
+    const mine = store.get("runReq", null), st = store.get("runState", null) || {};
+    let msg = "";
+    el.classList.remove("warn");
+    const doneAfter = mine && st.done_at && new Date(st.done_at) > new Date(mine);
+    if (mine && !doneAfter && st.requested_at !== mine && Date.now() - new Date(mine).getTime() < 3 * 3600e3) {
+      msg = `${hm(mine)} に頼みました。数分〜15分ほどで受け付けます。`;
+    } else if (doneAfter || st.state === "完了" || (st.done_at && st.accepted_at && new Date(st.done_at) > new Date(st.accepted_at))) {
+      msg = `最後に整理が終わったのは ${hm(st.done_at)} です。`;
+    } else if (st.state === "失敗") {
+      msg = st.message || "整理を始められませんでした。"; el.classList.add("warn");
+    } else if (st.state) {
+      msg = `${st.accepted_at ? hm(st.accepted_at) + " " : ""}${st.message || ""}`;
+    } else {
+      msg = "定時の整理を待たずに、今すぐ整理してほしいときに押してください。";
+    }
+    el.textContent = msg;
+    $("runNow").disabled = runPending();
+    $("runNow").textContent = runPending() ? "整理を頼んであります" : "今すぐ整理を頼む";
+    // 頼んである間は、ホームを開いているあいだ2分ごとに進み具合を確かめる（小さいファイル1つだけ読む）
+    if (runPending() && !runTimer) runTimer = setInterval(checkRun, 2 * 60e3);
+    if (!runPending() && runTimer) { clearInterval(runTimer); runTimer = null; }
+  }
+  async function loadRunState() {
+    const t = await dbxDownload(RUN_STATE);
+    if (t != null) { try { store.set("runState", JSON.parse(t)); } catch {} }
+  }
+  async function checkRun() {
+    if (document.hidden || $("view-home").hidden || !navigator.onLine || $("sync").disabled) return;
+    const was = runPending();
+    try { await loadRunState(); } catch { return; }
+    renderRun();
+    if (was && !runPending()) sync(); // 整理が終わったら、新しいダッシュボードを読み込む
+  }
+  async function requestRun() {
+    if (!store.get("auth", null)) { openSettings(); return; }
+    if (!navigator.onLine) { $("runState").textContent = "オフラインです。通信できるところで押してください。"; return; }
+    $("runNow").disabled = true; $("runState").textContent = "頼んでいます…";
+    try {
+      try { await flushOutbox(); } catch {} // 送っていないメモがあれば先に送る
+      const at = isoLocal(new Date());
+      await dbxUpload(RUN_REQ, JSON.stringify({ requested_at: at, device: deviceName() }), true);
+      store.set("runReq", at);
+    } catch (e) {
+      $("runState").textContent = "頼めませんでした。少しおいてもう一度押してください。";
+      $("runNow").disabled = false; return;
+    }
+    renderRun();
+  }
+
   // ---------- 状態 ----------
   let cases = store.get("cases", []);          // Claudeが作る cases.json の写し＋端末で作った新規案件
   let current = store.get("currentCase", null);
@@ -694,6 +760,7 @@
       };
       await one("ダッシュボード", "/ダッシュボード.md", "md:dashboard");
       await one("お知らせ", "/先生からのお知らせ.md", "md:notice");
+      try { await loadRunState(); } catch {}
       // 案件カードを先に読む（ノートより大事なので、保存領域が足りないときもこちらを優先）
       const failedCards = [];
       await Promise.all(cases.filter((x) => !x.pending).map(async (c) => {
@@ -726,6 +793,7 @@
       if (problems.size) alertBox("同期できなかったものがあります。画面上の赤い字をご覧ください。");
       renderCases(); renderDashboard(); renderCaseCard(); renderTasks(); setNet();
       if (!$("view-review").hidden) renderReview(true);
+      renderRun();
     }
   }
 
@@ -1253,6 +1321,7 @@
     store.set("view", v);
     if (v === "case") renderCaseCard();
     if (v === "review") renderReview();
+    if (v === "home" && runPending()) checkRun();
     if (v === "sent") { renderSent(); if (navigator.onLine && store.get("auth", null)) loadRemoteSent(); }
   }
 
@@ -1302,6 +1371,8 @@
       f.client.placeholder = kaimu ? k.example : "山田太郎";
       for (const el of f.querySelectorAll(".jiken")) el.hidden = kaimu;
     };
+    $("runNow").addEventListener("click", requestRun);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && runPending()) checkRun(); });
     $("caseKind").addEventListener("change", () => { const f = $("newCaseForm"); f.caseId.value = nextCaseId(f.kind.value); setKind(); });
     $("cancelNewCase").addEventListener("click", () => $("newCaseDialog").close());
     $("newCaseForm").addEventListener("submit", (e) => { if (e.submitter && e.submitter.value === "ok") createCase(e.target); });
@@ -1331,7 +1402,7 @@
     setNet();
     try { await finishAuth(); } catch {}
     learnAnswersFromSent();
-    renderCases(); renderDashboard(); renderOutbox();
+    renderCases(); renderDashboard(); renderOutbox(); renderRun();
     if (current) selectCase(current);
     showView(store.get("view", "input"));
     if ("serviceWorker" in navigator) {
