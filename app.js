@@ -386,6 +386,7 @@
     renderCases();
     renderCaseCard();
     renderTasks();
+    if (window.TC) window.TC.onCase(id);
   }
 
   // ---------- 案件タブ: 番号か名前で案件を探して切り替える ----------
@@ -682,6 +683,7 @@
       }
       try { await syncHidden(); } catch (e) { problems.add("非表示の設定（" + reason(e) + "）"); }
       try { await syncAcks(); } catch (e) { problems.add("確認済みの記録（" + reason(e) + "）"); }
+      try { if (window.TC) await window.TC.sync(); } catch (e) { problems.add("タイムチャージの記録（" + reason(e) + "）"); }
       // 別の端末で答えた確認待ちも、この端末で消す（受信箱にある未整理の回答を読む）
       reloadAnswered(); reloadDone();
       try { await learnAnswersFromInbox(); } catch {}
@@ -1253,6 +1255,7 @@
     store.set("view", v);
     if (v === "case") renderCaseCard();
     if (v === "review") renderReview();
+    if (v === "tc" && window.TC) window.TC.render();
     if (v === "sent") { renderSent(); if (navigator.onLine && store.get("auth", null)) loadRemoteSent(); }
   }
 
@@ -1330,6 +1333,9 @@
 
     setNet();
     try { await finishAuth(); } catch {}
+    // タイムチャージ（timecharge.js）に、保存・Dropbox・案件の情報を渡す
+    window.CN = { store, dbxUpload, dbxDownload, dbxList, findCase, caseLabel, showView, getCurrent: () => current };
+    if (window.TC) window.TC.init();
     learnAnswersFromSent();
     renderCases(); renderDashboard(); renderOutbox();
     if (current) selectCase(current);

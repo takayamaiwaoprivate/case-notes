@@ -27,6 +27,7 @@
   <button role="tab" data-view="case">案件</button>
   <button role="tab" data-view="review">振り返り</button>
   <button role="tab" data-view="sent">送信済み</button>
+  <button role="tab" data-view="tc">タイムチャージ</button>
 </nav>
 
 <main>
@@ -64,9 +65,12 @@
         </select>
       </div>
       <div id="caseTasks" class="tasks" hidden></div>
+      <div id="tcOthers" class="tc-others small" hidden></div>
+      <div id="tcPanel" class="tc-panel" hidden></div>
       <textarea id="memo" placeholder="ここにどんどん打ち込んでください。&#10;冒頭に「接見」「依頼者打合せ」「打合せ（裁判所）」などと書くと種類の判定が確実になります。" disabled></textarea>
       <div class="editor-foot">
         <span id="draftState" class="muted small"></span>
+        <button id="tcEnable" type="button" class="ghost small" hidden>⏱ タイムチャージを使う</button>
         <button id="toggleHidden" type="button" class="ghost small" hidden>終了（非表示）</button>
         <button id="send" type="button" class="primary" disabled>受信箱へ送る</button>
       </div>
@@ -111,6 +115,9 @@
       <p id="rvCount" class="muted small"></p>
       <div id="rvList"></div>
     </article>
+  </section>
+  <section id="view-tc" class="view" hidden>
+    <article id="tcView" class="md"></article>
   </section>
   <section id="view-sent" class="view" hidden>
     <article class="md">
@@ -160,7 +167,19 @@
   </form>
 </dialog>
 
+<dialog id="tcDialog">
+  <form method="dialog" id="tcForm">
+    <h2 id="tcDlgTitle">記録を直す</h2>
+    <label>日付<input type="date" name="day" required></label>
+    <div class="tc-times"><label>開始<input type="time" name="start" required></label><label>終了<input type="time" name="end"></label></div>
+    <label>作業内容<input name="work" placeholder="例: 準備書面の起案"></label>
+    <p id="tcDlgNote" class="muted small"></p>
+    <menu><button type="button" class="ghost" id="tcDelete">この記録を消す</button><span style="flex:1"></span><button type="button" class="ghost" id="tcCancel">やめる</button><button value="ok" class="primary">保存</button></menu>
+  </form>
+</dialog>
+
 <script src="config.js"></script>
+<script src="timecharge.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

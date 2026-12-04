@@ -1,7 +1,7 @@
 // アプリ本体だけを端末に保存し、電波がなくても起動できるようにする。
 // 案件データはここでは扱わない（Dropbox との通信は常にネットワークへ）。
-const VERSION = "cn-v40";
-const SHELL = ["./", "index.html", "style.css", "app.js", "config.js", "manifest.webmanifest", "icons/icon.svg"];
+const VERSION = "cn-v41";
+const SHELL = ["./", "index.html", "style.css", "app.js", "timecharge.js", "config.js", "manifest.webmanifest", "icons/icon.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
