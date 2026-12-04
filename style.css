@@ -129,3 +129,34 @@ mark { background: #ffe58a; color: #1d1d1d; border-radius: 2px; padding: 0 1px; 
 .rv-body p, .rv-body li { font-size: 14px; }
 @media (max-width: 480px) { .tabs { overflow-x: auto; padding: 8px 8px 0; } .tabs button { padding: 8px 10px; white-space: nowrap; } }
 .rv-item[open] > summary .sent-lead { display: none; }
+
+/* タイムチャージ */
+.tc-panel { border: 1px solid var(--accent); border-radius: 8px; padding: 8px 12px; background: var(--bg); display: grid; gap: 6px; }
+.tc-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tc-row input { flex: 1 1 220px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.tc-title { font-size: 14px; }
+.tc-row .link-btn { margin-left: auto; }
+.tc-start, .tc-stop { border: 0; border-radius: 8px; padding: 9px 16px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.tc-start { background: var(--ok); color: var(--surface); }
+.tc-stop { background: var(--warn); color: var(--surface); }
+.tc-stop.small { padding: 2px 10px; }
+.tc-run { color: var(--warn); font-weight: 700; font-variant-numeric: tabular-nums; }
+.tc-others { border: 1px solid var(--warn); border-radius: 8px; padding: 6px 10px; }
+.tc-set { border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; margin: 10px 0; }
+.tc-set summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.tc-set label { display: block; margin: 8px 0; font-size: 14px; }
+.tc-set input:not([type="checkbox"]), .tc-set select { display: block; width: 100%; margin-top: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.tc-set .rv-row label { flex: 1 1 140px; }
+.tc-set label.tc-check { display: flex; gap: 6px; align-items: center; }
+.tc-range { margin: 10px 0; }
+.tc-range input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.tc-table { overflow-x: auto; }
+.md .tc-table td.num, .md .tc-table th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.md .tc-table td.nw { white-space: nowrap; }
+.md .tc-table td .small { display: block; }
+.md .tc-table tfoot th { background: var(--sel); }
+.tc-actions { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; margin-top: 12px; }
+.tc-times { display: flex; gap: 10px; } .tc-times label { flex: 1; }
+.md .tc-table .tc-when { font-size: 13px; color: var(--muted); white-space: nowrap; }
+@media (max-width: 480px) { .md .tc-table th, .md .tc-table td { padding: 6px 5px; } .md .tc-table .ghost.small { padding: 4px 8px; } }
+@media (max-width: 480px) { #tcView { padding: 12px 10px; } }
